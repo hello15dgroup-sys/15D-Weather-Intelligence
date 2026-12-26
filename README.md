@@ -32,7 +32,7 @@ Never commit provider credentials.
 ## Deployment
 Pushes to `main` that modify Worker source/configuration or the deployment workflow trigger deployment. Manual production deployment requires typing `DEPLOY`.
 
-The workflow deploys using the root-level `wrangler.toml`, installs the Google API credential as a Worker secret, and checks the health endpoint.
+The workflow deploys using the root-level `wrangler.toml` and installs the Google API credential as a Worker secret. Because the Worker is intentionally not exposed on `workers.dev`, consumers should verify `/v1/health` through their Cloudflare service binding.
 
 ## Consumer integration
 Consumers should use a Cloudflare service binding named `WEATHER_INTELLIGENCE` pointing to the exact Worker name `15d-weather-intelligence`. Preserve the existing `/v1/point` response contract during consumer migration.
