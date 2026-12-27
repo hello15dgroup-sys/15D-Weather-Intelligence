@@ -20,7 +20,7 @@ Reports Worker availability and provider capabilities. Missing Google credential
 ### Point weather
 `GET /v1/point?lat=<latitude>&lon=<longitude>&icao=<ICAO>`
 
-Returns normalized current weather from Google when configured, otherwise from AviationWeather.gov METAR when an ICAO station is supplied. METAR/TAF station products remain separate from multi-day forecasts; without Google, the response explicitly marks forecast capability as limited.
+Uses AviationWeather.gov METAR as the primary current observation when an ICAO station is supplied. Google Weather is an optional secondary source for general conditions and multi-day forecasts. METAR/TAF station products remain separate from multi-day forecasts; without Google, the response explicitly marks forecast capability as limited.
 
 ## Required GitHub Actions secrets
 Configure these under **Settings → Secrets and variables → Actions**:
@@ -31,7 +31,7 @@ Configure these under **Settings → Secrets and variables → Actions**:
 Never commit provider credentials.
 
 ## Deployment
-Pushes to `main` that modify Worker source/configuration or the deployment workflow trigger deployment. Manual production deployment requires typing `DEPLOY`.
+Production deployment is manually triggered and requires typing `DEPLOY`.
 
 The Worker deploys using the root-level `wrangler.toml`. Google credentials are optional; AviationWeather.gov remains available without them. Because the Worker is intentionally not exposed on `workers.dev`, consumers should verify `/v1/health` through their Cloudflare service binding.
 
