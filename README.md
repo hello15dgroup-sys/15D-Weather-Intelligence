@@ -6,7 +6,8 @@ Central weather-data Worker for 15D Wings applications, including Charter Operat
 - Cloudflare Worker: `15d-weather-intelligence`
 - Entry point: `worker.js`
 - Wrangler configuration: root-level `wrangler.toml`
-- General weather: Google Weather API
+- Primary aviation observations: AviationWeather.gov public Data API (no API key required)
+- Secondary general weather and multi-day forecasts: Google Weather API (optional)
 - Aviation observations and forecasts: AviationWeather.gov METAR/TAF
 
 ## Endpoints
@@ -14,25 +15,25 @@ Central weather-data Worker for 15D Wings applications, including Charter Operat
 ### Health
 `GET /v1/health`
 
-Reports Worker availability and whether the Google Weather API credential is configured.
+Reports Worker availability and provider capabilities. Missing Google credentials do not mark the Worker unhealthy.
 
 ### Point weather
 `GET /v1/point?lat=<latitude>&lon=<longitude>&icao=<ICAO>`
 
-Returns normalised general weather, aviation METAR/TAF data when an ICAO station is supplied, source freshness, and explicit limitations.
+Uses AviationWeather.gov METAR as the primary current observation when an ICAO station is supplied. Google Weather is an optional secondary source for general conditions and multi-day forecasts. METAR/TAF station products remain separate from multi-day forecasts; without Google, the response explicitly marks forecast capability as limited.
 
 ## Required GitHub Actions secrets
 Configure these under **Settings → Secrets and variables → Actions**:
 - `CLOUDFLARE_API_TOKEN` — token permitted to deploy Workers and manage Worker secrets.
 - `CLOUDFLARE_ACCOUNT_ID` — Cloudflare account ID.
-- `GOOGLE_WEATHER_API_KEY` — Google Weather API key.
+- `GOOGLE_WEATHER_API_KEY` — optional Google Weather API key for general conditions and multi-day forecasts.
 
 Never commit provider credentials.
 
 ## Deployment
-Pushes to `main` that modify Worker source/configuration or the deployment workflow trigger deployment. Manual production deployment requires typing `DEPLOY`.
+Production deployment is manually triggered and requires typing `DEPLOY`.
 
-The workflow deploys using the root-level `wrangler.toml` and installs the Google API credential as a Worker secret. Because the Worker is intentionally not exposed on `workers.dev`, consumers should verify `/v1/health` through their Cloudflare service binding.
+The Worker deploys using the root-level `wrangler.toml`. Google credentials are optional; AviationWeather.gov remains available without them. Because the Worker is intentionally not exposed on `workers.dev`, consumers should verify `/v1/health` through their Cloudflare service binding.
 
 ## Consumer integration
 Consumers should use a Cloudflare service binding named `WEATHER_INTELLIGENCE` pointing to the exact Worker name `15d-weather-intelligence`. Preserve the existing `/v1/point` response contract during consumer migration.
