@@ -111,7 +111,7 @@ function precipitationMm(value) {
   return unit === 'INCHES' ? quantity * 25.4 : quantity;
 }
 
-function normaliseWeather(row, current = false) {
+export function normaliseWeather(row, current = false) {
   if (!row) return null;
   const wind = row.wind || {};
   const precipitation = row.precipitation || {};
@@ -142,7 +142,7 @@ function normaliseWeather(row, current = false) {
   };
 }
 
-function normaliseDaily(row) {
+export function normaliseDaily(row) {
   const day = row.daytimeForecast || row.fullDayForecast || {};
   const night = row.nighttimeForecast || {};
   const displayDate = row.displayDate || {};
