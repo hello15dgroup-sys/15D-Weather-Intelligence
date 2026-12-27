@@ -67,14 +67,14 @@ function thermalProfile(value) {
 }
 
 function conditionIcon(conditionType, conditionText) {
-  const value = String(conditionType || '').toUpperCase() + ' ' + String(conditionText || '').toLowerCase();
-  if (/THUNDER|LIGHTNING/.test(value)) return 'cloud-lightning';
-  if (/SNOW|SLEET|ICE/.test(value)) return 'cloud-snow';
-  if (/RAIN|SHOWER/.test(value)) return 'cloud-rain';
-  if (/DRIZZLE/.test(value)) return 'cloud-drizzle';
-  if (/FOG|MIST/.test(value)) return 'cloud-fog';
-  if (/CLOUD|OVERCAST/.test(value)) return /PARTLY|SCATTERED/.test(value) ? 'cloud-sun' : 'cloud';
-  if (/CLEAR|SUN/.test(value)) return 'sun';
+  const value = (String(conditionType || '') + ' ' + String(conditionText || '')).toLowerCase();
+  if (/thunder|lightning/.test(value)) return 'cloud-lightning';
+  if (/snow|sleet|ice/.test(value)) return 'cloud-snow';
+  if (/rain|shower/.test(value)) return 'cloud-rain';
+  if (/drizzle/.test(value)) return 'cloud-drizzle';
+  if (/fog|mist/.test(value)) return 'cloud-fog';
+  if (/cloud|overcast/.test(value)) return /partly|scattered/.test(value) ? 'cloud-sun' : 'cloud';
+  if (/clear|sun/.test(value)) return 'sun';
   return 'cloud';
 }
 
