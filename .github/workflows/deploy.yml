@@ -24,21 +24,24 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          GOOGLE_WEATHER_API_KEY: ${{ secrets.GOOGLE_WEATHER_API_KEY }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || (echo "Missing repository secret CLOUDFLARE_API_TOKEN" && exit 1)
           test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Missing repository secret CLOUDFLARE_ACCOUNT_ID" && exit 1)
-          test -n "$GOOGLE_WEATHER_API_KEY" || (echo "Missing repository secret GOOGLE_WEATHER_API_KEY" && exit 1)
       - name: Deploy private Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4 deploy --config wrangler.toml
-      - name: Set Google Weather API secret
+      - name: Configure optional Google Weather API secret
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GOOGLE_WEATHER_API_KEY: ${{ secrets.GOOGLE_WEATHER_API_KEY }}
-        run: printf '%s' "$GOOGLE_WEATHER_API_KEY" | npx --yes wrangler@4 secret put GOOGLE_WEATHER_API_KEY --config wrangler.toml
+        run: |
+          if [ -n "$GOOGLE_WEATHER_API_KEY" ]; then
+            printf '%s' "$GOOGLE_WEATHER_API_KEY" | npx --yes wrangler@4 secret put GOOGLE_WEATHER_API_KEY --config wrangler.toml
+          else
+            echo "Google Weather API key not configured; AviationWeather.gov remains the primary provider."
+          fi
       - name: Deployment summary
         run: echo "15d-weather-intelligence deployed as a private Worker. Verify /v1/health through the consuming Cloudflare service binding."
