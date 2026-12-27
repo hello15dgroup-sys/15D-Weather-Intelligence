@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normaliseWeather, normaliseDaily, normaliseMetar, buildGeneralWeather } from './worker.js';
+import worker, { normaliseWeather, normaliseDaily, normaliseMetar, buildGeneralWeather } from './worker.js';
 
 test('negative current temperature remains FREEZING while clear sky remains SUNNY', () => {
   const current = normaliseWeather({
@@ -79,4 +79,40 @@ test('Google data remains preferred when configured while METAR remains availabl
   assert.equal(general.current, googleCurrent);
   assert.equal(general.current_provider, 'GOOGLE_WEATHER_API');
   assert.equal(general.status, 'AVAILABLE');
+});
+
+test('health remains healthy when optional Google credentials are absent', async () => {
+  const response = await worker.fetch(new Request('https://weather.test/v1/health'), {});
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.status, 'ok');
+  assert.equal(body.providers.aviationweather_gov, 'PUBLIC_API');
+  assert.equal(body.providers.google_weather_api, 'OPTIONAL_NOT_CONFIGURED');
+  assert.equal(body.capability_status.aviation_observations, 'ENABLED');
+});
+
+test('point endpoint returns METAR current weather without a Google API key', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes('/metar?')) return new Response(JSON.stringify([{
+      icaoId: 'DNMM', obsTime: 1798362000, temp: 30, dewp: 23, wdir: 210,
+      wspd: 7, visib: 8, altim: 29.92, wxString: 'SHRA',
+      clouds: [{ cover: 'BKN', base: 2000 }], rawOb: 'METAR DNMM ...',
+    }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (url.includes('/taf?')) return new Response(JSON.stringify([]), { status: 200, headers: { 'content-type': 'application/json' } });
+    throw new Error('Unexpected upstream request: ' + url);
+  };
+  try {
+    const response = await worker.fetch(new Request('https://weather.test/v1/point?lat=6.5774&lon=3.3212&icao=DNMM'), {});
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.general_weather.status, 'PARTIAL');
+    assert.equal(body.general_weather.current_provider, 'AVIATIONWEATHER_GOV_METAR');
+    assert.equal(body.general_weather.current.temperature_c, 30);
+    assert.equal(body.general_weather.current.condition_icon, 'cloud-rain');
+    assert.equal(body.google_weather.status, 'NOT_CONFIGURED');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
