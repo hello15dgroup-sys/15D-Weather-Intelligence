@@ -196,6 +196,19 @@ function metarVisibilityKm(miles) {
   return Number.isFinite(value) ? value * 1.609344 : null;
 }
 
+function metarConditionIcon(row) {
+  const wx = String(row.wxString || '').toUpperCase();
+  const cloudLayers = Array.isArray(row.clouds) ? row.clouds : [];
+  if (/TS/.test(wx)) return 'cloud-lightning';
+  if (/SN|PL|SG|IC/.test(wx)) return 'cloud-snow';
+  if (/SHRA|\bRA\b/.test(wx)) return 'cloud-rain';
+  if (/DZ/.test(wx)) return 'cloud-drizzle';
+  if (/FG|BR|FU|HZ/.test(wx)) return 'cloud-fog';
+  if (cloudLayers.some((layer) => ['OVC', 'BKN', 'VV'].includes(String(layer.cover || '').toUpperCase()))) return 'cloud';
+  if (cloudLayers.some((layer) => ['FEW', 'SCT'].includes(String(layer.cover || '').toUpperCase()))) return 'cloud-sun';
+  return 'sun';
+}
+
 function metarConditionText(row) {
   const wx = String(row.wxString || '').trim();
   const cloudLayers = Array.isArray(row.clouds) ? row.clouds : [];
@@ -234,7 +247,7 @@ export function normaliseMetar(row) {
     interval_end: null,
     condition,
     condition_type: String(row.fltCat || '').toUpperCase() || null,
-    condition_icon: conditionIcon(wx, condition),
+    condition_icon: metarConditionIcon(row),
     temperature_c: temp,
     thermal: thermalProfile(temp),
     feels_like_c: null,
@@ -262,15 +275,15 @@ export function buildGeneralWeather(google, aviation) {
   const googleCurrent = google?.current || null;
   const metarRows = Array.isArray(aviation?.metar) ? aviation.metar : aviation?.metar ? [aviation.metar] : [];
   const aviationCurrent = metarRows.length ? normaliseMetar(metarRows[0]) : null;
-  const current = googleCurrent || aviationCurrent;
+  const current = aviationCurrent || googleCurrent;
   const daily = Array.isArray(google?.daily) ? google.daily : [];
   const hourly = Array.isArray(google?.hourly) ? google.hourly : [];
   const hasGoogle = Boolean(googleCurrent || daily.length || hourly.length);
   const status = current && (daily.length || hourly.length) ? 'AVAILABLE'
     : current || daily.length || hourly.length ? 'PARTIAL' : 'UNAVAILABLE';
   return {
-    provider: hasGoogle ? 'GOOGLE_WEATHER_API' : aviationCurrent ? 'AVIATIONWEATHER_GOV' : 'NONE',
-    current_provider: googleCurrent ? 'GOOGLE_WEATHER_API' : aviationCurrent ? 'AVIATIONWEATHER_GOV_METAR' : null,
+    provider: aviationCurrent ? 'AVIATIONWEATHER_GOV' : hasGoogle ? 'GOOGLE_WEATHER_API' : 'NONE',
+    current_provider: aviationCurrent ? 'AVIATIONWEATHER_GOV_METAR' : googleCurrent ? 'GOOGLE_WEATHER_API' : null,
     status,
     current,
     hourly,
@@ -398,14 +411,13 @@ export default {
       google_weather: google,
       freshness: {
         retrieved_at: new Date().toISOString(),
-        aviation_observation_time: Array.isArray(aviation.metar) ? aviation.metar[0]?.obsTime || aviation.metar[0]?.reportTime || null : null,
-        google_current_time: google.current?.time || null,
         aviation_observation_time: generalWeather.current_provider === 'AVIATIONWEATHER_GOV_METAR' ? generalWeather.current?.time || null : (Array.isArray(aviation.metar) ? aviation.metar[0]?.obsTime || aviation.metar[0]?.reportTime || null : null),
+        google_current_time: google.current?.time || null,
         forecast_days_returned: generalWeather.daily?.length || 0,
       },
       limitations: [
         'METAR and TAF are station products; they do not describe the complete en-route atmosphere.',
-        'Google Weather is general weather intelligence, not an approved aviation weather briefing or dispatch release.',
+        'Google Weather is an optional supplementary general-weather and forecast source, not an approved aviation weather briefing or dispatch release.',
         'No flight-level turbulence, wind-shear, icing, NOTAM or aircraft-specific dispatch determination is made by this service.',
         'Missing or stale provider data must not be interpreted as favourable conditions.',
       ],
