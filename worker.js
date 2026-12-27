@@ -182,6 +182,106 @@ export function normaliseDaily(row) {
   };
 }
 
+
+function metarWindKmh(knots) {
+  const value = number(knots);
+  return value === null ? null : value * 1.852;
+}
+
+function metarVisibilityKm(miles) {
+  if (typeof miles === 'string' && /^\d+(?:\.\d+)?\+$/.test(miles.trim())) {
+    return Number.parseFloat(miles) * 1.609344;
+  }
+  const value = typeof miles === 'string' ? Number(miles) : number(miles);
+  return Number.isFinite(value) ? value * 1.609344 : null;
+}
+
+function metarConditionText(row) {
+  const wx = String(row.wxString || '').trim();
+  const cloudLayers = Array.isArray(row.clouds) ? row.clouds : [];
+  const cloudText = cloudLayers.map((layer) => {
+    const cover = String(layer.cover || '').toUpperCase();
+    const names = { FEW: 'Few clouds', SCT: 'Scattered clouds', BKN: 'Broken clouds', OVC: 'Overcast', VV: 'Vertical visibility', CLR: 'Clear', SKC: 'Clear', NSC: 'No significant cloud' };
+    return names[cover] || null;
+  }).filter(Boolean);
+  return [wx, ...cloudText].filter(Boolean).join(' · ') || 'Aviation observation available';
+}
+
+export function normaliseMetar(row) {
+  if (!row || typeof row !== 'object') return null;
+  const temp = number(row.temp);
+  const dew = number(row.dewp);
+  const wind = number(row.wspd);
+  const windGust = number(row.wgst);
+  const wx = String(row.wxString || '');
+  const cloudLayers = Array.isArray(row.clouds) ? row.clouds : [];
+  const cloudCover = cloudLayers.some((layer) => ['OVC', 'VV'].includes(String(layer.cover || '').toUpperCase()))
+    ? 100
+    : cloudLayers.some((layer) => String(layer.cover || '').toUpperCase() === 'BKN')
+      ? 75
+      : cloudLayers.some((layer) => String(layer.cover || '').toUpperCase() === 'SCT')
+        ? 50
+        : cloudLayers.some((layer) => String(layer.cover || '').toUpperCase() === 'FEW') ? 20 : null;
+  const humidity = temp !== null && dew !== null
+    ? Math.max(0, Math.min(100, 100 * Math.exp((17.625 * dew) / (243.04 + dew) - (17.625 * temp) / (243.04 + temp))))
+    : null;
+  const altimeter = number(row.altim);
+  const condition = metarConditionText(row);
+  const observed = row.obsTime ? new Date(Number(row.obsTime) * 1000).toISOString()
+    : row.reportTime || row.receiptTime || null;
+  return {
+    time: observed,
+    interval_end: null,
+    condition,
+    condition_type: String(row.fltCat || '').toUpperCase() || null,
+    condition_icon: conditionIcon(wx, condition),
+    temperature_c: temp,
+    thermal: thermalProfile(temp),
+    feels_like_c: null,
+    feels_like_thermal: null,
+    dew_point_c: dew,
+    relative_humidity_pct: humidity,
+    precipitation_probability_pct: null,
+    precipitation_type: null,
+    precipitation_mm: null,
+    thunderstorm_probability_pct: /TS/.test(wx) ? 100 : null,
+    wind_speed_kmh: metarWindKmh(wind),
+    wind_direction_deg: number(row.wdir),
+    wind_gust_kmh: metarWindKmh(windGust),
+    visibility_km: metarVisibilityKm(row.visib),
+    cloud_cover_pct: cloudCover,
+    pressure_hpa: altimeter === null ? number(row.slp) : altimeter * 33.8638866667,
+    uv_index: null,
+    is_daytime: null,
+    source: 'AVIATIONWEATHER_GOV_METAR',
+    raw_observation: row.rawOb || null,
+  };
+}
+
+export function buildGeneralWeather(google, aviation) {
+  const googleCurrent = google?.current || null;
+  const metarRows = Array.isArray(aviation?.metar) ? aviation.metar : aviation?.metar ? [aviation.metar] : [];
+  const aviationCurrent = metarRows.length ? normaliseMetar(metarRows[0]) : null;
+  const current = googleCurrent || aviationCurrent;
+  const daily = Array.isArray(google?.daily) ? google.daily : [];
+  const hourly = Array.isArray(google?.hourly) ? google.hourly : [];
+  const hasGoogle = Boolean(googleCurrent || daily.length || hourly.length);
+  const status = current && (daily.length || hourly.length) ? 'AVAILABLE'
+    : current || daily.length || hourly.length ? 'PARTIAL' : 'UNAVAILABLE';
+  return {
+    provider: hasGoogle ? 'GOOGLE_WEATHER_API' : aviationCurrent ? 'AVIATIONWEATHER_GOV' : 'NONE',
+    current_provider: googleCurrent ? 'GOOGLE_WEATHER_API' : aviationCurrent ? 'AVIATIONWEATHER_GOV_METAR' : null,
+    status,
+    current,
+    hourly,
+    daily,
+    time_zone: google?.time_zone || null,
+    retrieved_at: new Date().toISOString(),
+    errors: google?.errors || [],
+    forecast_limitation: !daily.length ? 'Aviation METAR is an observation, not a multi-day forecast. Mission-date forecast requires a forecast provider.' : null,
+  };
+}
+
 async function getGoogleWeather(lat, lon, apiKey) {
   if (!apiKey) return { provider: 'GOOGLE_WEATHER_API', status: 'NOT_CONFIGURED', current: null, hourly: [], daily: [] };
   const currentUrl = new URL(GOOGLE_ROOT + '/currentConditions:lookup');
@@ -256,11 +356,15 @@ export default {
     if (request.method !== 'GET') return json({ error: 'METHOD_NOT_ALLOWED' }, 405);
     if (url.pathname === '/v1/health') {
       return json({
-        status: env.GOOGLE_WEATHER_API_KEY ? 'ok' : 'degraded',
+        status: 'ok',
         service: '15d-weather-intelligence',
         providers: {
           aviationweather_gov: 'PUBLIC_API',
-          google_weather_api: env.GOOGLE_WEATHER_API_KEY ? 'CONFIGURED' : 'NOT_CONFIGURED',
+          google_weather_api: env.GOOGLE_WEATHER_API_KEY ? 'CONFIGURED' : 'OPTIONAL_NOT_CONFIGURED',
+        },
+        capability_status: {
+          aviation_observations: 'ENABLED',
+          general_forecast: env.GOOGLE_WEATHER_API_KEY ? 'ENABLED' : 'LIMITED_WITHOUT_SECONDARY_PROVIDER',
         },
         timestamp: new Date().toISOString(),
       });
@@ -284,16 +388,20 @@ export default {
       })),
     ]);
 
+    const generalWeather = buildGeneralWeather(google, aviation);
+
     return json({
       point: { latitude: lat, longitude: lon, icao: icao || null },
       source_priority: ['AVIATIONWEATHER_GOV', 'GOOGLE_WEATHER_API'],
       aviation,
-      general_weather: google,
+      general_weather: generalWeather,
+      google_weather: google,
       freshness: {
         retrieved_at: new Date().toISOString(),
         aviation_observation_time: Array.isArray(aviation.metar) ? aviation.metar[0]?.obsTime || aviation.metar[0]?.reportTime || null : null,
         google_current_time: google.current?.time || null,
-        forecast_days_returned: google.daily?.length || 0,
+        aviation_observation_time: generalWeather.current_provider === 'AVIATIONWEATHER_GOV_METAR' ? generalWeather.current?.time || null : (Array.isArray(aviation.metar) ? aviation.metar[0]?.obsTime || aviation.metar[0]?.reportTime || null : null),
+        forecast_days_returned: generalWeather.daily?.length || 0,
       },
       limitations: [
         'METAR and TAF are station products; they do not describe the complete en-route atmosphere.',
