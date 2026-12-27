@@ -1,3 +1,5 @@
+import { interpretCurrentWeather, interpretDailyWeather } from './weather-interpretation.js';
+
 const AWC_ROOT = 'https://aviationweather.gov/api/data';
 const GOOGLE_ROOT = 'https://weather.googleapis.com/v1';
 const memoryCache = new Map();
@@ -179,9 +181,9 @@ async function getGoogleWeather(lat, lon, apiKey) {
   return {
     provider: 'GOOGLE_WEATHER_API',
     status: current && daily.length ? 'AVAILABLE' : current || daily.length ? 'PARTIAL' : 'UNAVAILABLE',
-    current,
+    current: interpretCurrentWeather(current),
     hourly: [],
-    daily,
+    daily: daily.map(interpretDailyWeather),
     time_zone: dailyRaw?.timeZone?.id || currentRaw?.timeZone?.id || null,
     errors: [
       results[0].status === 'rejected' ? 'CURRENT_CONDITIONS_UNAVAILABLE' : null,
