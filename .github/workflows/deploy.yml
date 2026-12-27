@@ -1,13 +1,6 @@
 name: Deploy 15D Weather Intelligence
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "worker.js"
-      - "wrangler.toml"
-      - "package.json"
-      - ".github/workflows/deploy.yml"
   workflow_dispatch:
     inputs:
       confirm_production_deploy:
@@ -20,7 +13,7 @@ permissions:
 
 jobs:
   deploy:
-    if: github.event_name == 'push' || inputs.confirm_production_deploy == 'DEPLOY'
+    if: inputs.confirm_production_deploy == 'DEPLOY'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
